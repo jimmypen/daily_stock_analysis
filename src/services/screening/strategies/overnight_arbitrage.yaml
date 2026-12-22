@@ -1,0 +1,74 @@
+# 隔夜套利（尾盘选股）策略
+# 思路：交易日尾盘（约 14:50）选出当日涨幅温和、量能放大、换手活跃、中小市值、
+# 均线多头且非 ST 的 A 股，次日早盘冲高卖出（隔夜套利）。
+# 说明：本策略为截面近似，条件以 14:50 实时快照为准；非投资建议。
+name: overnight_arbitrage
+display_name: 隔夜套利（尾盘选股）
+description: 尾盘买入、次日早盘卖出的隔夜套利选股：涨幅 3%~5%、量比>1、换手率≥5%、总市值 50~200 亿、均线多头、非 ST
+version: "1.0"
+category: momentum
+tags: [momentum, volume, short_term, intraday]
+analysis_skills: [volume_breakout]
+style:
+  risk_profile: aggressive
+  holding_period: short_term
+  execution_style: late_session
+  market_regime: [risk_on, trend, high_volume]
+  capital_profile: mid_liquidity
+  ui_badge: 隔夜套利
+
+screening:
+  enabled: true
+  market_scope: [cn]
+  hard_filters:
+    exclude_st: true
+    # 当日涨幅 3%~5%
+    change_pct_min: 3.0
+    change_pct_max: 5.0
+    # 量比 > 1
+    volume_ratio_min: 1.0
+    # 换手率 ≥ 5%（引擎无上限字段，10% 上限用 scoring/risk profile 惩罚近似）
+    turnover_rate_min: 5.0
+    # 流通市值 50~200 亿：引擎按 total_mv（总市值，单位元）过滤，属近似
+    market_cap_min: 5000000000
+    market_cap_max: 20000000000
+    # 成交额 ≥ 1 亿，保证流动性
+    amount_min: 100000000
+    # 均线多头（MA5 >= MA20 >= MA60）且股价站上 MA20
+    require_ma_bullish: true
+    require_price_above_ma20: true
+    # 技术信号分数下限
+    signal_score_min: 60
+    # 近 20 日有横盘整理，间接过滤上市时间过短的次新股
+    consolidation_days_20d_min: 5
+  tech_weight: 0.6
+  factor_weights:
+    momentum: 0.32
+    activity: 0.28
+    liquidity: 0.22
+    theme_heat: 0.08
+    stability: 0.10
+  scoring_profile:
+    # 涨幅偏大时降分（隔夜套利忌追高）
+    momentum_chase_start_pct: 4.5
+    momentum_chase_penalty_slope: 12.0
+    # 量比 1.5~3 温和放量最佳
+    activity_ideal_volume_ratio: 2.0
+    activity_high_volume_ratio: 6.0
+    # 换手率 5%~10% 最佳，超过 10% 降分
+    activity_ideal_turnover_rate: 7.0
+    activity_high_turnover_rate: 10.0
+    # 当日涨幅过大时稳定性扣分
+    stability_hot_change_pct: 5.0
+  risk_profile:
+    chase_change_pct: 5.0
+    abnormal_volume_ratio: 6.0
+    high_turnover_rate: 10.0
+    weak_signal_score: 45.0
+  ranking_hints: |
+    优先关注：
+    1. 当日涨幅靠近 3%~5% 区间的中下部（涨幅越接近 5% 次日追高风险越大）
+    2. 量比 1.5~3 温和放量、换手率在 5%~10% 之间
+    3. 均线 MA5>=MA20>=MA60 多头排列，股价贴近 MA5
+    4. 次日早盘冲高即卖，跌破当日买入价（或 -2%）止损
+  max_output: 10

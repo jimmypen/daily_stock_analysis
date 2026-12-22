@@ -1,0 +1,71 @@
+name: 隔夜套利尾盘选股
+
+on:
+  # 交易日 14:50（UTC 06:50）触发；GitHub Actions 为尽力调度，可能有延迟
+  schedule:
+    - cron: '50 6 * * 1-5'
+
+  workflow_dispatch:
+    inputs:
+      max:
+        description: '最多输出候选数量'
+        required: false
+        default: '10'
+        type: string
+      force_run:
+        description: '非交易日也强制执行'
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: overnight-screening
+  cancel-in-progress: false
+
+jobs:
+  screen:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v5
+
+      - name: 设置 Python 环境
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+
+      - name: 安装依赖
+        run: |
+          pip install --upgrade pip
+          pip install -r requirements.txt
+
+      - name: 创建必要目录
+        run: mkdir -p data logs
+
+      - name: 执行隔夜套利选股
+        env:
+          SCREENING_ENABLED: 'true'
+          GENERATION_BACKEND: ${{ vars.GENERATION_BACKEND || 'litellm' }}
+          GENERATION_FALLBACK_BACKEND: ${{ vars.GENERATION_FALLBACK_BACKEND || 'litellm' }}
+          DEEPSEEK_API_KEY: ${{ secrets.DEEPSEEK_API_KEY }}
+          FEISHU_WEBHOOK_URL: ${{ secrets.FEISHU_WEBHOOK_URL }}
+          FEISHU_WEBHOOK_SECRET: ${{ secrets.FEISHU_WEBHOOK_SECRET }}
+          PYTHONUTF8: '1'
+          PYTHONIOENCODING: 'utf-8'
+          TZ: Asia/Shanghai
+        run: |
+          EXTRA=""
+          if [ "${{ github.event.inputs.force_run }}" = "true" ]; then EXTRA="--force"; fi
+          python scripts/run_overnight_screening.py --max "${{ github.event.inputs.max || '10' }}" $EXTRA --json-out data/overnight_screening_result.json
+
+      - name: 上传选股结果
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: overnight-screening-${{ github.run_number }}
+          path: data/overnight_screening_result.json
+          retention-days: 14
+          if-no-files-found: ignore
